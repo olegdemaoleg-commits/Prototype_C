@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Розклад Prototype_C</title>
+    <style>
+        :root { --primary: #1a56db; --bg: #f3f4f6; --card: #ffffff; --accent: #10b981; --text: #1f2937; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); margin: 0; padding: 20px; color: var(--text); }
+        .container { max-width: 1000px; margin: 0 auto; }
+        
+        header { text-align: center; margin-bottom: 20px; padding: 20px; background: var(--card); border-radius: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .start-info { font-weight: bold; color: var(--primary); margin-bottom: 10px; }
+        
+        .controls { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+        button { padding: 8px 14px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; background: #e5e7eb; transition: 0.2s; }
+        button.active { background: var(--primary); color: white; }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; }
+        .day-card { background: var(--card); border-radius: 12px; padding: 15px; border: 1px solid #e5e7eb; }
+        .day-card.today { border: 2px solid var(--primary); box-shadow: 0 4px 12px rgba(26, 86, 219, 0.1); }
+        
+        .day-title { font-size: 1.2em; font-weight: 800; margin-bottom: 12px; color: #111827; border-bottom: 2px solid #f3f4f6; padding-bottom: 5px; }
+        
+        .lesson { 
+            padding: 12px; border-radius: 10px; margin-bottom: 10px; background: #f9fafb; 
+            border: 1px solid #eee; text-decoration: none; display: block; color: inherit; transition: 0.2s;
+        }
+        .lesson:hover { border-color: var(--primary); background: #f0f4ff; transform: scale(1.02); }
+        .lesson.active { background: #dcfce7; border-left: 5px solid var(--accent); }
+        
+        .time { font-size: 0.85em; color: #6b7280; font-weight: 700; display: block; }
+        .lesson-name { display: block; font-weight: 700; color: var(--primary); font-size: 1.05em; margin: 3px 0; }
+        .teacher { font-size: 0.85em; color: #4b5563; }
+        .type-badge { font-size: 0.7em; padding: 2px 6px; border-radius: 5px; background: #e5e7ff; color: #4338ca; float: right; font-weight: bold; }
+
+        .footer-note { text-align: center; margin-top: 30px; color: #9ca3af; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div class="start-info">🗓 Prototype_C | Початок: 16.03.2026</div>
+        <div id="today-info" style="font-size: 1.1em; margin-bottom: 15px;"></div>
+        <div class="controls">
+            <button id="btn-w1" onclick="setViewWeek(1)">1 Тиждень</button>
+            <button id="btn-w2" onclick="setViewWeek(2)">2 Тиждень</button>
+            <button id="btn-auto" onclick="setViewWeek(null)">Автоматично</button>
+        </div>
+    </header>
+
+    <div id="schedule-grid" class="grid"></div>
+    
+    <div class="footer-note">Натисніть на назву пари, щоб перейти в Zoom/Meet</div>
+</div>
+
+<script>
+    const START_DATE = new Date(2026, 2, 16);
+    let forcedWeek = null;
+
+    const timeSlots = [
+        { s: "08:30", e: "09:50" }, { s: "10:25", e: "11:45" },
+        { s: "12:20", e: "13:40" }, { s: "14:15", e: "15:35" }
+    ];
+
+    // База посилань
+    const linksData = {
+        "ПЗІР": "https://us04web.zoom.us/j/9918032525?pwd=Z2Z6Y1E0UmhOVitXOWhQQk51Q1ZqZz09",
+        "Англійська": "https://us02web.zoom.us/j/8572023145?pwd=R09mdVNqN1Jyb0NDUDFRdVQ1R2hvZz09",
+        "прак": "https://us02web.zoom.us/j/89289512743?pwd=yOEh5Zf0qoSGmOTHXiUeFxFKBvKhPj.1", // ох прац прак
+        "лек": "https://us04web.zoom.us/j/72935796822?pwd=mabMZXXAnuyp0aalv3azrKHZ9xR9gL.1",  // ох прац лек
+        "лаб": "https://us04web.zoom.us/j/8286292465?pwd=zP2qydt0S1g7QBaUVqTtADexSZP4Bq.1",  // ох прац лаб
+        "Деталі": "http://meet.google.com/drr-eksy-vgm",
+        "підприєм": "https://meet.google.com/eig-ohwn-mme?authuser=1",
+        "Метрологія": "https://meet.google.com/cho-isiv-fzt?authuser=0&hs=179",
+        "екологія": "https://us04web.zoom.us/j/75423867734?pwd=74dpvpaiuHUPkaeg0xwSMUoV5es3.1"
+    };
+
+    // n: назва, t: тип, v: викладач
+    const schedule = {
+        week1: {
+            "Понеділок": [{n:"ПЗІР", t:"лек", v:"Сідоров Дмитро Едуардович"}, {n:"ПЗІР", t:"прак", v:"Сідоров Дмитро Едуардович"}, {n:"Англійська мова", t:"прак", v:"Шалова Наталія Станіславівна"}],
+            "Вівторок": [{n:"Охорона праці", t:"прак", v:"Арламов Олександр Юрійович"}, {n:"ПЗІР", t:"прак", v:"Сідоров Дмитро Едуардович"}, {n:"Деталі машин", t:"лек", v:"Данилейко Олександр Олександрович"}, {n:"Деталі машин", t:"прак", v:"Данилейко Олександр Олександрович"}],
+            "Середа": ["-", {n:"Основи підприємницької діяльності", t:"лек", v:"Щепіна Тетяна Георгіївна"}],
+            "Четвер": [{n:"Охорона праці", t:"лек", v:"Ковтун Андрій Іванович"}, {n:"Метрологія, стандартизація і сертифікація", t:"лек", v:"Мініцька Наталія Валентинівна"}, {n:"Метрологія, стандартизація і сертифікація", t:"прак", v:"Мініцька Наталія Валентинівна"}],
+            "П'ятниця": [{n:"Промислова екологія", t:"лек", v:"Оверченко Тетяна Анатоліївна"}, {n:"Деталі машин", t:"прак", v:"Данилейко Олександр Олександрович"}, {n:"Охорона праці", t:"лаб", v:"Калінчик Віталій Васильович"}]
+        },
+        week2: {
+            "Понеділок": [{n:"ПЗІР", t:"лек", v:"Сідоров Дмитро Едуардович"}, {n:"ПЗІР", t:"прак", v:"Сідоров Дмитро Едуардович"}, {n:"Англійська мова", t:"прак", v:"Шалова Наталія Станіславівна"}],
+            "Вівторок": [{n:"Охорона праці", t:"прак", v:"Арламов Олександр Юрійович"}, {n:"ПЗІР", t:"прак", v:"Сідоров Дмитро Едуардович"}, {n:"Деталі машин", t:"лек", v:"Данилейко Олександр Олександрович"}, {n:"Деталі машин", t:"прак", v:"Данилейко Олександр Олександрович"}],
+            "Середа": [{n:"Основи підприємницької діяльності", t:"прак", v:"Щепіна Тетяна Георгіївна"}],
+            "Четвер": [{n:"Охорона праці", t:"лек", v:"Ковтун Андрій Іванович"}, {n:"Метрологія, стандартизація і сертифікація", t:"лек", v:"Мініцька Наталія Валентинівна"}, {n:"Метрологія, стандартизація і сертифікація", t:"лаб", v:"Мініцька Наталія Валентинівна"}],
+            "П'ятниця": [{n:"Промислова екологія", t:"лек", v:"Оверченко Тетяна Анатоліївна"}, {n:"Деталі машин", t:"прак", v:"Данилейко Олександр Олександрович"}, {n:"Деталі машин", t:"лаб", v:"Данилейко Олександр Олександрович"}, {n:"Промислова екологія", t:"прак", v:"Оверченко Тетяна Анатоліївна"}]
+        }
+    };
+
+    function setViewWeek(w) {
+        forcedWeek = w;
+        update();
+    }
+
+    function getLink(lesson) {
+        const name = lesson.n.toLowerCase();
+        const type = lesson.t.toLowerCase();
+        
+        // Спеціальна логіка для Охорони праці (різні лінки на лек/прак/лаб)
+        if (name.includes("охорона")) {
+            if (type === "лек") return linksData["лек"];
+            if (type === "прак") return linksData["прак"];
+            if (type === "лаб") return linksData["лаб"];
+        }
+
+        for (let key in linksData) {
+            if (name.includes(key.toLowerCase())) return linksData[key];
+        }
+        return "#";
+    }
+
+    function update() {
+        const now = new Date();
+        const diffWeeks = Math.floor((now - START_DATE) / (1000 * 60 * 60 * 24 * 7));
+        const realWeek = (diffWeeks % 2 === 0) ? 1 : 2;
+        const currentWeek = forcedWeek || realWeek;
+
+        document.getElementById('btn-w1').className = currentWeek === 1 ? 'active' : '';
+        document.getElementById('btn-w2').className = currentWeek === 2 ? 'active' : '';
+        document.getElementById('btn-auto').className = forcedWeek === null ? 'active' : '';
+
+        const days = ["Неділя", "Понеділок", "Вівторок", "Середа", "Четвер", "П'ятниця", "Субота"];
+        document.getElementById('today-info').innerHTML = `Сьогодні: <b>${now.toLocaleDateString('uk-UA', {day:'numeric', month:'long'})}</b> | Тиждень: <b>${currentWeek}</b>`;
+
+        const grid = document.getElementById('schedule-grid');
+        grid.innerHTML = '';
+        const currentData = currentWeek === 1 ? schedule.week1 : schedule.week2;
+
+        Object.entries(currentData).forEach(([day, lessons]) => {
+            const isToday = day === days[now.getDay()];
+            let html = `<div class="day-card ${isToday ? 'today' : ''}"><div class="day-title">${day}</div>`;
+            
+            lessons.forEach((lesson, i) => {
+                if (lesson === "-") return;
+                const slot = timeSlots[i];
+                const isNow = isToday && checkTime(slot.s, slot.e);
+                const url = getLink(lesson);
+
+                html += `
+                <a href="${url}" target="_blank" class="lesson ${isNow ? 'active' : ''}">
+                    <span class="type-badge">${lesson.t}</span>
+                    <span class="time">${slot.s} - ${slot.e}</span>
+                    <span class="lesson-name">${lesson.n}</span>
+                    <span class="teacher">👨‍🏫 ${lesson.v}</span>
+                </a>`;
+            });
+            grid.innerHTML += html + `</div>`;
+        });
+    }
+
+    function checkTime(s, e) {
+        const now = new Date();
+        const cur = now.getHours() * 60 + now.getMinutes();
+        const [h1, m1] = s.split(':').map(Number);
+        const [h2, m2] = e.split(':').map(Number);
+        return cur >= (h1*60+m1) && cur <= (h2*60+m2);
+    }
+
+    update();
+    setInterval(update, 60000);
+</script>
+</body>
+</html>
